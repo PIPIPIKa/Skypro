@@ -21,16 +21,12 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
-    private var updateMenuItem: NSMenuItem?
-    private var updateSepItem: NSMenuItem?
     private var toggleAllMenuItem: NSMenuItem?
-    private var checkUpdateMenuItem: NSMenuItem?
     private var quitMenuItem: NSMenuItem?
 
     private var mainPanel: SkyproPopoverPanel?
     private var hostingView: NSHostingView<SkyProRootView>?
     private var lastPanelReadyState: Bool?
-    private var lastPanelUpdateCardVisible = false
     private var lastPanelToastVisible = false
     private var lastPanelDisclaimerVisible = false
     private var panelLayoutPending = false
@@ -71,14 +67,6 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         viewModel.onDisclaimerAccepted = { [weak self] in
             self?.requestMissingPermissionsIfNeeded()
             self?.viewModel.refreshNow(forceNotify: true)
-        }
-        viewModel.onUpdateReadyToPresent = { [weak self] in
-            guard let self = self else { return }
-            if self.mainPanel?.isVisible != true {
-                self.showAnchoredPanel()
-            } else {
-                self.schedulePanelLayout()
-            }
         }
         L10n.shared.onChanged = { [weak self] in
             guard let self = self else { return }
@@ -175,7 +163,7 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self, let p = self.mainPanel, p.isVisible else { return }
-                guard self.viewModel.allReady && !self.viewModel.isDriverBusy && !self.viewModel.isInstallingUpdate && !self.viewModel.isDisclaimerVisible else { return }
+                guard self.viewModel.allReady && !self.viewModel.isDriverBusy && !self.viewModel.isDisclaimerVisible else { return }
                 let mouseLoc = NSEvent.mouseLocation
                 if p.frame.contains(mouseLoc) { return }
                 if let btn = self.statusItem?.button, let bw = btn.window {
@@ -373,26 +361,10 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        let updItem = NSMenuItem(title: "", action: #selector(onOpenUpdateMenu), keyEquivalent: "")
-        updItem.target = self
-        updItem.isHidden = true
-        menu.addItem(updItem)
-        updateMenuItem = updItem
-
-        let updSep = NSMenuItem.separator()
-        updSep.isHidden = true
-        menu.addItem(updSep)
-        updateSepItem = updSep
-
         let toggleItem = NSMenuItem(title: "", action: #selector(onToggleAllMenu), keyEquivalent: "")
         toggleItem.target = self
         menu.addItem(toggleItem)
         toggleAllMenuItem = toggleItem
-
-        let chkItem = NSMenuItem(title: "", action: #selector(onCheckUpdatesMenu), keyEquivalent: "")
-        chkItem.target = self
-        menu.addItem(chkItem)
-        checkUpdateMenuItem = chkItem
 
         menu.addItem(.separator())
 
@@ -420,15 +392,6 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             statusItem?.button?.toolTip = l.s("Skypro（左键打开面板 · 右键菜单）", "Skypro (Left-click panel · Right-click menu)")
         }
 
-        if let newVer = vm.availableUpdateVersion {
-            updateMenuItem?.title = l.s("发现新版本 v\(newVer) — 立即下载", "Update Available v\(newVer) — Download Now")
-            updateMenuItem?.isHidden = false
-            updateSepItem?.isHidden = false
-        } else {
-            updateMenuItem?.isHidden = true
-            updateSepItem?.isHidden = true
-        }
-
         if !vm.allReady {
             toggleAllMenuItem?.title = l.s("保护开关（未就绪）", "Protection (Setup Required)")
         } else if protectionActive {
@@ -439,8 +402,7 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         toggleAllMenuItem?.isEnabled = vm.allReady
         toggleAllMenuItem?.state     = protectionActive ? .on : .off
 
-        checkUpdateMenuItem?.title = l.s("检查更新…", "Check for Updates…")
-        quitMenuItem?.title        = l.s("退出 Skypro", "Quit Skypro")
+        quitMenuItem?.title = l.s("退出 Skypro", "Quit Skypro")
 
         schedulePanelLayout()
     }
@@ -453,14 +415,11 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             guard let self = self else { return }
             self.panelLayoutPending = false
             guard self.mainPanel?.isVisible == true else { return }
-            let cardVisible = self.viewModel.updateDownloadState.showsCard
             let toastVisible = !(self.viewModel.toastMessage ?? "").isEmpty
             let disclaimerVisible = self.viewModel.isDisclaimerVisible
             let shouldAnimate = (self.lastPanelReadyState != self.viewModel.allReady) ||
-                                (self.lastPanelUpdateCardVisible != cardVisible) ||
                                 (self.lastPanelToastVisible != toastVisible) ||
                                 (self.lastPanelDisclaimerVisible != disclaimerVisible)
-            self.lastPanelUpdateCardVisible = cardVisible
             self.lastPanelToastVisible = toastVisible
             self.lastPanelDisclaimerVisible = disclaimerVisible
             self.reanchorPanel(animate: shouldAnimate)
@@ -581,18 +540,9 @@ final class SkyProAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
-    @objc private func onOpenUpdateMenu() {
-        showAnchoredPanel()
-        viewModel.startUpdateDownload()
-    }
-
     @objc private func onToggleAllMenu() {
         guard viewModel.disclaimerAccepted && viewModel.allReady else { showAnchoredPanel(); return }
         viewModel.toggleAllProtection()
-    }
-
-    @objc private func onCheckUpdatesMenu() {
-        viewModel.checkForUpdates(userInitiated: true)
     }
 
     @objc private func onQuitMenu() {

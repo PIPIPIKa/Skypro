@@ -76,7 +76,8 @@ private struct BigDirectionArrowView: View {
     let accent: Color
     let flipDown: Bool
     let isSuccess: Bool
-    @State private var bounce = false
+    // Use the DynamicProperty directly so command-line SDKs without SwiftUIMacros also build.
+    var bounce = State(initialValue: false)
 
     var body: some View {
         ZStack {
@@ -92,13 +93,13 @@ private struct BigDirectionArrowView: View {
                 Image(systemName: flipDown ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(accent)
-                    .offset(y: bounce ? (flipDown ? 3.5 : -3.5) : (flipDown ? -2.0 : 2.0))
+                    .offset(y: bounce.wrappedValue ? (flipDown ? 3.5 : -3.5) : (flipDown ? -2.0 : 2.0))
             }
         }
         .frame(width: 46, height: 46)
         .onAppear {
             withAnimation(.easeInOut(duration: 0.72).repeatForever(autoreverses: true)) {
-                bounce = true
+                bounce.wrappedValue = true
             }
         }
     }

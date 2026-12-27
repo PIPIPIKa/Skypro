@@ -25,11 +25,8 @@ done
 
 PKG_VER="9.0.0"
 PKG_NAME="Karabiner-DriverKit-VirtualHIDDevice-${PKG_VER}.pkg"
-PKG_URL="https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/raw/main/dist/${PKG_NAME}"
 # Pinned integrity + signing identity for Karabiner-DriverKit-VirtualHIDDevice v9.0.0.
-# The download URL above is mutable; this SHA-256 and the Developer ID Installer team check in
-# verify_karabiner_pkg() are the security boundary. When upgrading PKG_VER, update BOTH constants
-# together after verifying the new notarized package with shasum + pkgutil --check-signature.
+# Update both pins here and in bundle_driver.sh when upgrading the local package.
 KARABINER_PKG_SHA256="854caad5ccd5bbcd06614bb7421b2202f328816cc3a14cb0a7fbb80c680fcc24"
 KARABINER_TEAM_ID="G43BCU2T37"
 KARABINER_DAEMON="/Library/Application Support/org.pqrs/Karabiner-DriverKit-VirtualHIDDevice/Applications/Karabiner-VirtualHIDDevice-Daemon.app/Contents/MacOS/Karabiner-VirtualHIDDevice-Daemon"
@@ -276,12 +273,11 @@ if [[ "$REINSTALL_DRIVER" -eq 1 || ! -x "$KARABINER_DAEMON" || ! -x "$KARABINER_
     PKG_SRC="$DIR/../$PKG_NAME"
   fi
 
-  if [[ -n "$PKG_SRC" ]]; then
-    cp -- "$PKG_SRC" "$PKG_STAGED"
-  else
-    echo "Downloading notarized Karabiner driver package..."
-    curl -fsSL --retry 2 "$PKG_URL" -o "$PKG_STAGED"
+  if [[ -z "$PKG_SRC" ]]; then
+    echo "ERROR: offline installation requires a bundled $PKG_NAME or an explicit local package path." >&2
+    exit 1
   fi
+  cp -- "$PKG_SRC" "$PKG_STAGED"
   chown root:wheel "$PKG_STAGED"
   chmod 600 "$PKG_STAGED"
 

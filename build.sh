@@ -2,11 +2,23 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP="Skypro.app"
+# File Provider can add Finder metadata to app bundles in synced directories.
+# Allow signing in a fresh local directory without touching an installed copy.
+if [[ -n "${SKYPRO_OUTPUT_DIR:-}" ]]; then
+  mkdir -p -- "$SKYPRO_OUTPUT_DIR"
+  APP="$(cd "$SKYPRO_OUTPUT_DIR" && pwd -P)/Skypro.app"
+  if [[ -e "$APP" || -L "$APP" ]]; then
+    echo "Choose a fresh SKYPRO_OUTPUT_DIR. Refusing to overwrite $APP." >&2
+    exit 1
+  fi
+else
+  APP="$PWD/Skypro.app"
+  rm -rf -- "$APP"
+fi
 HELPER_TESTER="$APP/Contents/Helpers/SkyproTester.app"
 OBJ_DIR=".build/obj"
 MOD_DIR=".build/modcache"
-rm -rf "$APP" SkyproTester.app SkyPro.app SkyproHIDBridge SkyProHIDBridge
+rm -f SkyproHIDBridge
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers" \
          "$HELPER_TESTER/Contents/MacOS" "$HELPER_TESTER/Contents/Resources" \
          "$OBJ_DIR" "$MOD_DIR"
@@ -60,7 +72,6 @@ swiftc -O -whole-module-optimization -swift-version 5 \
   src/ui/Localization.swift \
   src/ui/PanelGeometry.swift \
   src/ui/PermissionDockHelper.swift \
-  src/ui/ReleaseUpdater.swift \
   src/ui/SkyProViewModel.swift \
   src/ui/SkyProViews.swift \
   src/ui/SkyProAppDelegate.swift \
@@ -123,7 +134,6 @@ if [[ -n "$CODESIGN_ID" && "$CODESIGN_ID" != "-" ]]; then
   codesign -f -s "$CODESIGN_ID" --options runtime "$APP/Contents/MacOS/SkyproHIDBridge"
   codesign -f -s "$CODESIGN_ID" --options runtime "$HELPER_TESTER"
   codesign -f -s "$CODESIGN_ID" --options runtime "$APP"
-  codesign --verify --deep --strict --verbose=2 "$APP"
 else
   echo "Using anonymous ad-hoc codesign (-)"
   codesign -f -s - SkyproHIDBridge
@@ -132,4 +142,5 @@ else
   codesign -f -s - "$APP"
 fi
 
-echo "Built: $(pwd)/$APP (with built-in test panel) and $(pwd)/SkyproHIDBridge"
+codesign --verify --deep --strict "$APP"
+echo "Built: $APP (with built-in test panel) and $(pwd)/SkyproHIDBridge"

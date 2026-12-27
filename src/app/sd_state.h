@@ -64,7 +64,7 @@ int  sdForceLockObserveVHIDReadyEx(int vhidReady, int fresh);
 int  sdForceLockObserveVHIDReady(int vhidReady);
 int  sdForceLockIsActive(void);
 
-// Telemetry counters
+// In-memory counters for the local status panel, Unix socket and regression tests.
 extern _Atomic unsigned long long gCapturedFrames;
 extern _Atomic unsigned long long gCaptureFails;
 extern _Atomic unsigned long long gCaptureCalls;

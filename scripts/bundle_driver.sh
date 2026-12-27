@@ -1,6 +1,5 @@
 #!/bin/bash
-# bundle_driver.sh — Atomically fetch, verify (SHA-256 + Apple notarized Developer ID Installer),
-# and bundle Karabiner-DriverKit-VirtualHIDDevice into Skypro.app/Contents/Resources/.
+# Bundle a local Karabiner driver after checking its SHA-256 and Developer ID Installer.
 # Run from the repository root before signing the app.
 set -euo pipefail
 
@@ -38,24 +37,22 @@ verify() {
   fi
 }
 
-source_pkg="$cache"
 if [[ -f "$cache" ]]; then
-  verify "$cache"
+  source_pkg="$cache"
 elif [[ -f "$name" ]]; then
   source_pkg="$name"
-  verify "$source_pkg"
 elif [[ "${SKIP_BUNDLE_PKG:-0}" == "1" ]]; then
+  echo "SKIP_BUNDLE_PKG=1 requested a test build without the local driver." >&2
   exit 0
 else
-  # Keep incomplete or tampered downloads out of the cache, including on interruption.
-  mkdir -p resources
-  tmp="$(mktemp -d resources/.driver.XXXXXX)"
-  trap 'rm -rf -- "$tmp"' EXIT
-  echo "Downloading notarized $name for offline bundling..."
-  curl -fsSL --retry 3 "https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/raw/main/dist/$name" -o "$tmp/$name"
-  verify "$tmp/$name"
-  mv -f -- "$tmp/$name" "$cache"
+  echo "Offline build requires $name in resources/ or the repository root." >&2
+  exit 1
 fi
 
-cp -- "$source_pkg" "$destination/$name"
+# Verify the copy we actually ship, before publishing it in the bundle.
+tmp="$(mktemp -d "$destination/.driver.XXXXXX")"
+trap 'rm -rf -- "$tmp"' EXIT
+cp -- "$source_pkg" "$tmp/$name"
+verify "$tmp/$name"
+mv -f -- "$tmp/$name" "$destination/$name"
 echo "Bundled offline driver: $destination/$name"
